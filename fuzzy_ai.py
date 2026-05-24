@@ -1,4 +1,5 @@
 import numpy as np
+import os
 
 # Neural rule base parameters  
 RULE_DIMS = (6,3)
@@ -8,10 +9,10 @@ coeff = np.zeros(RULE_DIMS) # 6 rules (rows), 3 coeffs (column) each
 MAX_DISTANCE = 500.0
 MIN_RELAT = -500.0      # relative speed
 MAX_RELAT = 500.0
-MAX_ACCELE = 12000.0
+MAX_ACCELE_X = 12000.0
 
-# Learning parameter
-LEARNING_RATE = 1e-3
+# Learning parameter (adjust by hand, sadly)
+LEARNING_RATE = 1e-6
 
 
 # Input normalization
@@ -79,17 +80,17 @@ def follow_acceler_raw_x(distance, relative_speed, weights=None, weight_sum=None
     # evaluate rule outputs (THENs)
     rule_outs = coeff[:, 0] + coeff[:, 1] * distance + coeff[:, 2] * relative_speed    
 
-    # weighted average as rule output & scale range [0,1] back to [0, max_acceleration]
+    # weighted average as rule output & scale range [0,1] back to [0, MAX_ACCELE_Xration]
     weighted_rule_output_sum = np.sum(weights * rule_outs)
-    return (weighted_rule_output_sum / weight_sum) * MAX_ACCELE
+    return (weighted_rule_output_sum / weight_sum) * MAX_ACCELE_X
 
 # Least Mean Square learning algorithm
 def learn_coeffs(distance, relative_speed, target_acceler):
     """
     Updates the TSK fuzzy coefficients
-    Minimizes E = (target_acceler - predicted_acceler)^2
+    Minimizes normalized error = (target_acceler/MAX_ACCELE_X - predicted_acceler/MAX_ACCELE_X)^2
     Gradient update rule: coeff -= LEARNING_RATE * dE/dcoeff
-    Input: 
+    Return raw error = (target_acceler - predicted_acceler)^2
     """
     global coeff
     weights = eval_weights(distance, relative_speed)
@@ -99,14 +100,15 @@ def learn_coeffs(distance, relative_speed, target_acceler):
     if weight_sum < 1e-6:
         return 0.0
     # Ensure training data is within vaild range
-    target_acceler = np.clip(target_acceler, -MAX_ACCELE, MAX_ACCELE)
+    target_acceler = np.clip(target_acceler, -MAX_ACCELE_X, MAX_ACCELE_X)
 
     # Normalize prediction error (range [-1,1]) to train with minimal numerical error 
     pred_acceler = follow_acceler_raw_x(distance, relative_speed, weights, weight_sum)
-    error = (target_acceler - pred_acceler) / (2 * MAX_ACCELE)
+    error = target_acceler - pred_acceler
+    norm_error = error / (2 * MAX_ACCELE_X)
 
     # Gradient
-    gradient_scalar = -2.0 * error / weight_sum
+    gradient_scalar = -2.0 * norm_error / weight_sum
     input_vector = np.array([1.0, distance, relative_speed])
     gradient_vec = np.tensordot(weights, input_vector, axes=0) # input vector [1, dist, speed] on weights, tensor product to (6,3)
     gradient = gradient_scalar * gradient_vec
@@ -114,4 +116,34 @@ def learn_coeffs(distance, relative_speed, target_acceler):
     # Apply gradient descent update
     coeff -= LEARNING_RATE * gradient
 
+    return error ** 2
 
+# Normalize the mean squared error [0, (2*MAX_ACCELE_X)^2] to [0,1]
+def norm_lms_error(error):
+    max_err = (2 * MAX_ACCELE_X) ** 2
+    error = np.clip(error, 0, max_err) # prevent function misuse
+    return error / max_err
+
+# Save coefficients to coeffs.txt
+def save_coeffs(filename="coeffs.txt"):
+    global coeff
+    try:
+        np.savetxt(filename, coeff)
+        return True
+    except Exception as e:
+        print(f"Error saving coefficients: {e}")
+        return False
+
+# Load coefficients from coeffs.txt
+def load_coeffs(filename="coeffs.txt"):
+    global coeff
+    try:
+        if os.path.exists(filename):
+            coeff = np.loadtxt(filename)
+            return True
+        else:
+            print(f"Coefficients file '{filename}' not found.")
+            return False
+    except Exception as e:
+        print(f"Error loading coefficients: {e}")
+        return False
