@@ -13,6 +13,9 @@ DEFAULT_CHAR_SIZE = pr.Vector2(50, 50)
 INPUT_ACCELER = pr.Vector2(15000.0, .0) # pixels per second squared
 FLOOR_FRICTION = 10000.0                      # pixels per second squared
 
+# flag
+is_ai_learning = False
+
 class Character:
     def __init__(self, pos, color, size=None):
         # Character properties
@@ -156,16 +159,21 @@ while not pr.window_should_close():
     if pr.is_key_down(pr.KeyboardKey.KEY_D):
         player.acceler = INPUT_ACCELER
 
-    # AI control (follow player)
+    # Calculate distance and relative speed for AI
     direction = 1.0 
     if ally.pos.x < player.pos.x:
         direction = -1.0
-
     distance = pr.vector2_length(pr.vector2_subtract(player.pos, ally.pos))
     raw_relative_speed = direction * (ally.velocity.x - player.velocity.x)
-        
-    raw_acceler = ai.follow_acceler_raw_x(distance, raw_relative_speed)
-    ally.acceler = pr.Vector2(direction * raw_acceler, 0.0)
+
+    # AI Learning
+    if is_ai_learning:
+        ai.learn_coeffs(distance, raw_relative_speed, direction * ally.acceler.x)
+
+    # AI control (follow player)
+    else:
+        raw_acceler = ai.follow_acceler_raw_x(distance, raw_relative_speed)
+        ally.acceler = pr.Vector2(direction * raw_acceler, 0.0)
 
     player.update(dt)
     ally.update(dt)
