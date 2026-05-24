@@ -5,7 +5,7 @@ import fuzzy_ai as ai
 WIN_DIMS = pr.Vector2(1200, 650)
 GAME_HEIGHT = 400
 
-pr.init_window(int(WIN_DIMS.x), int(WIN_DIMS.y), "Neural Fuzzy RPG")
+pr.init_window(int(WIN_DIMS.x), int(WIN_DIMS.y), "Neural Fuzzy Ally")
 pr.set_target_fps(60)
 
 # Global properties
